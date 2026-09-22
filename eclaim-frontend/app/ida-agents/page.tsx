@@ -133,10 +133,11 @@ export default function IdaAgentsPage() {
     <AppShell showWallet={false}>
       <div className="max-w-6xl space-y-6">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Entity IDA Agents</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">IDA Records</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Agents created when you <strong>Register on Chain</strong> for citizen,
-            clinician, insurer, or provider. All agents use the shared operator DID.
+            Entity records created when you <strong>Register on Chain</strong> for
+            citizen, clinician, insurer, or provider. All entities use the shared
+            platform DID.
           </p>
         </div>
 
@@ -148,7 +149,7 @@ export default function IdaAgentsPage() {
               {String(config.signerAddress ?? "—")}
             </div>
             <div>
-              Operator DID: {String(config.operatorDid ?? "—")}
+              Platform DID: {String(config.operatorDid ?? "—")}
             </div>
           </div>
         )}
@@ -177,9 +178,9 @@ export default function IdaAgentsPage() {
               <tr>
                 <th className="px-3 py-2 text-left">Entity</th>
                 <th className="px-3 py-2 text-left">Entity ID</th>
-                <th className="px-3 py-2 text-left">Agent name</th>
-                <th className="px-3 py-2 text-left">Agent DID</th>
-                <th className="px-3 py-2 text-left">Operator DID</th>
+                <th className="px-3 py-2 text-left">Entity name</th>
+                <th className="px-3 py-2 text-left">Entity DID</th>
+                <th className="px-3 py-2 text-left">Platform DID</th>
                 <th className="px-3 py-2 text-left">Trust</th>
                 <th className="px-3 py-2 text-left">Autonomy</th>
                 <th className="px-3 py-2 text-left">Created</th>
@@ -196,7 +197,7 @@ export default function IdaAgentsPage() {
               ) : agents.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="p-6 text-center text-muted-foreground">
-                    No agents yet. Register an entity on its registry page to create one.
+                    No entity records yet. Register an entity on its registry page to create one.
                   </td>
                 </tr>
               ) : (

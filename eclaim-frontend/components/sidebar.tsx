@@ -103,7 +103,7 @@ export function Sidebar() {
             className={navItemClass("/ida-agents")}
             onClick={() => navigate("/ida-agents")}
           >
-            <span className="font-medium">IDA Agents</span>
+            <span className="font-medium">IDA Records</span>
           </button>
         </nav>
       </aside>

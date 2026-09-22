@@ -220,9 +220,9 @@ export function HashRegistryPage({ config }: { config: RegistryConfig }) {
         /* non-fatal */
       }
 
-      let agentNote = ""
+      let idaNote = ""
       try {
-        const agentRes = await fetch(
+        const idaRes = await fetch(
           `${base()}/api/public/ida-agents/provision-and-register`,
           {
             method: "POST",
@@ -234,24 +234,24 @@ export function HashRegistryPage({ config }: { config: RegistryConfig }) {
             }),
           },
         )
-        const agentData = await agentRes.json().catch(() => ({}))
-        if (agentRes.ok && agentData?.agentDid) {
-          agentNote = ` IDA agent ${agentData.agentDid} provisioned and registered.`
+        const idaData = await idaRes.json().catch(() => ({}))
+        if (idaRes.ok && idaData?.agentDid) {
+          idaNote = ` IDA entity record ${idaData.agentDid} created.`
         } else {
           const msg =
-            agentData?.message ||
-            agentData?.error ||
-            (typeof agentData === "string" ? agentData : "")
-          agentNote = msg
-            ? ` Registry OK; IDA agent step failed: ${String(msg)}`
-            : " Registry OK; IDA agent step failed."
+            idaData?.message ||
+            idaData?.error ||
+            (typeof idaData === "string" ? idaData : "")
+          idaNote = msg
+            ? ` Registry OK; IDA record step failed: ${String(msg)}`
+            : " Registry OK; IDA record step failed."
         }
       } catch {
-        agentNote = " Registry OK; IDA agent step failed (network error)."
+        idaNote = " Registry OK; IDA record step failed (network error)."
       }
 
       setSuccess({
-        message: `Registered ${id} (signed with your wallet).${agentNote}`,
+        message: `Registered ${id} (signed with your wallet).${idaNote}`,
         txHash,
       })
       if (tab === "list") fetchList(listPage)
