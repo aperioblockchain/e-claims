@@ -27,23 +27,11 @@ type EntityAgentRow = {
 }
 
 export default function IdaAgentsPage() {
-  const [config, setConfig] = useState<Record<string, unknown> | null>(null)
   const [agents, setAgents] = useState<EntityAgentRow[]>([])
   const [entityFilter, setEntityFilter] = useState<EntityType>("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [expandedDid, setExpandedDid] = useState<string | null>(null)
-
-  const loadConfig = useCallback(async () => {
-    try {
-      const res = await fetch(`${base()}/api/public/ida-agents/config`)
-      setConfig(await res.json())
-    } catch (e: unknown) {
-      setConfig({
-        error: e instanceof Error ? e.message : String(e),
-      })
-    }
-  }, [])
 
   const loadAgents = useCallback(async () => {
     setBusy(true)
@@ -112,10 +100,6 @@ export default function IdaAgentsPage() {
   }, [entityFilter])
 
   useEffect(() => {
-    loadConfig()
-  }, [loadConfig])
-
-  useEffect(() => {
     loadAgents()
   }, [loadAgents])
 
@@ -140,19 +124,6 @@ export default function IdaAgentsPage() {
             platform DID.
           </p>
         </div>
-
-        {config && (
-          <div className="rounded-lg border bg-muted/30 p-3 text-xs font-mono space-y-1">
-            <div>API: {String(config.apiUrl ?? "—")}</div>
-            <div>
-              Chain: {String(config.chainId ?? "—")} · signer:{" "}
-              {String(config.signerAddress ?? "—")}
-            </div>
-            <div>
-              Platform DID: {String(config.operatorDid ?? "—")}
-            </div>
-          </div>
-        )}
 
         <div className="flex flex-wrap items-center gap-2">
           {filterBtn("", "All")}
