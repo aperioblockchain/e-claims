@@ -1066,11 +1066,17 @@ export class EclaimContractService implements OnModuleInit {
   }
 
   async getClaimByClaimId(claimId: string) {
-    if (!claimId?.trim()) {
+    const id = claimId?.trim();
+    if (!id) {
       throw new BadRequestException('claimId is required');
     }
-    const claimIdHash = h(claimId);
-    const claimNumber = await this.findClaimNumberByIdHash(claimIdHash);
+    // Browse copies the on-chain hash when the original ID is unavailable.
+    let claimNumber = /^0x[0-9a-f]{64}$/i.test(id)
+      ? await this.findClaimNumberByIdHash(id.toLowerCase())
+      : null;
+    if (claimNumber === null) {
+      claimNumber = await this.findClaimNumberByIdHash(h(id));
+    }
 
     if (claimNumber === null) {
       throw new NotFoundException(`No claim found for claimId "${claimId}"`);
