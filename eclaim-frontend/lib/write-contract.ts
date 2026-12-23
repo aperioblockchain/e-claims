@@ -7,7 +7,18 @@ import { NETWORK_GAS_OVERRIDES, ACTIVE_NETWORK } from '@/lib/network'
 import { CONTRACT_OWNER_ADDRESS } from '@/lib/contracts'
 import type { Abi, ContractFunctionName } from 'viem'
 
-type WriteContractAsync = (variables: Record<string, unknown>) => Promise<`0x${string}`>
+type WriteContractAsync = (
+  variables: {
+    chainId: number
+    address: `0x${string}`
+    abi: Abi
+    functionName: ContractFunctionName
+    args: readonly unknown[]
+    account: `0x${string}`
+    maxFeePerGas: bigint
+    maxPriorityFeePerGas: bigint
+  },
+) => Promise<`0x${string}`>
 
 const OWNER_ABI = [
   {
@@ -109,6 +120,7 @@ export async function writeContractAndWait(
   }
 
   const writePromise = writeContractAsync({
+    chainId: activeChain.id,
     address: contractAddress,
     abi,
     functionName,

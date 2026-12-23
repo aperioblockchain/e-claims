@@ -15,6 +15,7 @@ import { IntegrationController } from './integration.controller';
 import { ClaimDbService } from './claim-db.service';
 import { RegistryEnsureService } from './registry-ensure.service';
 import { EclaimApiKeyGuard } from './eclaim-api-key.guard';
+import { PatronRegistryController } from './patron-registry.controller';
 
 @Module({
   imports: [ConfigModule],
@@ -34,6 +35,7 @@ import { EclaimApiKeyGuard } from './eclaim-api-key.guard';
     ClinicianRegistryController,
     InsurerRegistryController,
     IntegrationController,
+    PatronRegistryController,
   ],
   exports: [
     EclaimContractService,

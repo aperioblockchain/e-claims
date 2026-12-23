@@ -12,8 +12,9 @@ export function patronEnabled(): boolean {
   return process.env.PATRON_CLAIMS_ENABLED === 'true';
 }
 
-export function assertPatronSubmitKey(key?: string) {
-  const secret = process.env.PATRON_CLAIMS_SUBMIT_KEY?.trim();
+export function assertPatronSubmitKey(key?: string, scope: 'claim' | 'registry' = 'claim') {
+  const secret = (scope === 'registry'
+    ? process.env.PATRON_REGISTRY_SUBMIT_KEY : process.env.PATRON_CLAIMS_SUBMIT_KEY)?.trim();
   if (!secret) throw new ServiceUnavailableException('Patron submission key is not configured');
   const expected = Buffer.from(secret);
   const provided = Buffer.from(key ?? '');
@@ -22,9 +23,10 @@ export function assertPatronSubmitKey(key?: string) {
   }
 }
 
-export function patronClaimConfig(chainId: number) {
+export function patronClaimConfig(chainId: number, scope: 'claim' | 'registry' = 'claim') {
   const apiKey = process.env.PATRON_API_KEY?.trim();
-  const privateKey = process.env.PATRON_SIGNER_PRIVATE_KEY?.trim();
+  const privateKey = (scope === 'registry'
+    ? process.env.PATRON_REGISTRY_SIGNER_PRIVATE_KEY : process.env.PATRON_SIGNER_PRIVATE_KEY)?.trim();
   const delegate = process.env.PATRON_DELEGATE_ADDRESS?.trim();
   if (
     !apiKey || !privateKey || !/^0x[0-9a-f]{64}$/i.test(privateKey) ||
@@ -32,7 +34,7 @@ export function patronClaimConfig(chainId: number) {
     ![99999, 36900].includes(chainId) ||
     process.env.PATRON_CHAIN_ID !== String(chainId)
   ) {
-    throw new ServiceUnavailableException('Patron claim signing or network is not configured');
+    throw new ServiceUnavailableException(`Patron ${scope} signing or network is not configured`);
   }
   let signer: ethers.Wallet;
   try {
@@ -62,7 +64,7 @@ export async function submitPatronClaim({
     throw new ServiceUnavailableException('Patron signer has an unexpected on-chain delegation');
   }
 
-  // Stable across restarts and retries for the same claim and signer.
+  // Stable across restarts and retries for the same record and signer.
   const uuid = createHash('sha256')
     .update(`eclaims:patron:v1:${chainId}:${contractAddress.toLowerCase()}:${signer.address.toLowerCase()}:${claimIdHash}`)
     .digest()
@@ -110,7 +112,7 @@ export async function submitPatronClaim({
     !Number.isSafeInteger(expiry) || expiry - Date.now() / 1000 < 30 ||
     (!delegation && code === '0x')
   ) {
-    throw new BadGatewayException('Patron returned an unexpected or expired claim operation');
+    throw new BadGatewayException('Patron returned an unexpected or expired operation');
   }
 
   const body = {
@@ -148,7 +150,7 @@ export async function submitPatronClaim({
   do {
     const result = await request(`/v1/user-ops/${chainId}/${hash}`).catch(() => null);
     if (result?.status === 'failed') {
-      throw new BadGatewayException(`Sponsored claim reverted in transaction ${result.tx_hash}`);
+      throw new BadGatewayException(`Sponsored operation reverted in transaction ${result.tx_hash}`);
     }
     if (result?.status === 'included' && ethers.isHexString(result.tx_hash, 32)) {
       if (typeof result.gas_cost !== 'string' || !/^0x[0-9a-f]+$/i.test(result.gas_cost)) {

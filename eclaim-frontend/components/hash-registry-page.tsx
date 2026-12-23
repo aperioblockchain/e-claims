@@ -38,6 +38,7 @@ const FACILITY_TYPES = [
 ]
 
 const base = () => process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8001"
+const patronEnabled = process.env.NEXT_PUBLIC_PATRON_REGISTRIES_ENABLED === "true"
 
 function apiPath(kind: RegistryKind) {
   return kind === "provider"
@@ -64,7 +65,9 @@ function Detail({ label, value }: { label: string; value: string | boolean | nul
   )
 }
 
-function SuccessBanner({ message, txHash }: { message: string; txHash?: string }) {
+type RegistrationSuccess = { message: string; txHash?: string; userOpHash?: string; gasCostWei?: string }
+
+function SuccessBanner({ message, txHash, userOpHash, gasCostWei }: RegistrationSuccess) {
   return (
     <div className="rounded-md border border-green-800 bg-green-950/30 p-3 text-sm space-y-2">
       <p className="text-green-600">{message}</p>
@@ -73,6 +76,8 @@ function SuccessBanner({ message, txHash }: { message: string; txHash?: string }
           <strong>tx:</strong> {txHash}
         </p>
       )}
+      {userOpHash && <p className="break-all text-xs text-muted-foreground"><strong>Patron operation:</strong> {userOpHash}</p>}
+      {gasCostWei && <p className="text-xs text-muted-foreground"><strong>Sponsored gas cost:</strong> {gasCostWei} wei</p>}
       {txHash && (
         <Button variant="outline" size="sm" asChild>
           <a
@@ -94,7 +99,7 @@ export function HashRegistryPage({ config }: { config: RegistryConfig }) {
   const { writeContractAsync, isPending: isTxPending } = useWriteContract()
   const [tab, setTab] = useState<Tab>("register")
   const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<{ message: string; txHash?: string } | null>(null)
+  const [success, setSuccess] = useState<RegistrationSuccess | null>(null)
   const [loading, setLoading] = useState(false)
 
   const [simpleForm, setSimpleForm] = useState({
@@ -164,7 +169,7 @@ export function HashRegistryPage({ config }: { config: RegistryConfig }) {
   }, [tab, fetchList])
 
   const register = async () => {
-    if (!isConnected) {
+    if (!patronEnabled && !isConnected) {
       setError("Connect MetaMask first — your wallet signs and pays gas.")
       return
     }
@@ -173,8 +178,21 @@ export function HashRegistryPage({ config }: { config: RegistryConfig }) {
     setLoading(true)
     try {
       let txHash: string
+      let sponsorship: Pick<RegistrationSuccess, "userOpHash" | "gasCostWei"> = {}
 
-      if (config.kind === "provider") {
+      if (patronEnabled) {
+        const res = await fetch(`/api/patron/registries/${config.kind}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(config.kind === "provider" ? providerForm : simpleForm),
+        })
+        const data = await res.json().catch(() => null)
+        if (!res.ok || typeof data?.txHash !== "string") {
+          throw new Error(data?.message || "Patron registration could not be confirmed. Look up the ID before retrying.")
+        }
+        txHash = data.txHash
+        sponsorship = { userOpHash: data.userOpHash, gasCostWei: data.gasCostWei }
+      } else if (config.kind === "provider") {
         txHash = await writeContractAndWait(writeContractAsync, {
           address: PROVIDER_REGISTRY_ADDRESS,
           abi: PROVIDER_REGISTRY_ABI,
@@ -251,13 +269,14 @@ export function HashRegistryPage({ config }: { config: RegistryConfig }) {
       }
 
       setSuccess({
-        message: `Registered ${id} (signed with your wallet).${idaNote}`,
+        message: `Registered ${id} (${patronEnabled ? "gas sponsored by Patron" : "signed with your wallet"}).${idaNote}`,
         txHash,
+        ...sponsorship,
       })
       if (tab === "list") fetchList(listPage)
     } catch (e: unknown) {
       const err = e as { shortMessage?: string; message?: string }
-      setError(err?.shortMessage || err?.message || "Register failed — confirm in MetaMask")
+      setError(err?.shortMessage || err?.message || (patronEnabled ? "Patron registration could not be confirmed. Look up the ID before retrying." : "Register failed — confirm in MetaMask"))
     } finally {
       setLoading(false)
     }
@@ -314,7 +333,9 @@ export function HashRegistryPage({ config }: { config: RegistryConfig }) {
         <p className="text-sm text-muted-foreground mt-2">{config.description}</p>
         <p className="text-xs text-muted-foreground mt-1">
           Only <strong>hashed IDs</strong> and validity dates are stored on-chain — no names or PHI.
-          <strong> MetaMask required</strong> — your wallet signs and pays gas (same as Issue Claim).
+          {patronEnabled
+            ? <> <strong>Patron sponsors gas</strong> on ADI Testnet. No wallet connection required.</>
+            : <> <strong>MetaMask required</strong> — your wallet signs and pays gas (same as Issue Claim).</>}
         </p>
       </div>
 
@@ -325,7 +346,7 @@ export function HashRegistryPage({ config }: { config: RegistryConfig }) {
       </div>
 
       {error && <p className="text-red-500 text-sm">{error}</p>}
-      {success && <SuccessBanner message={success.message} txHash={success.txHash} />}
+      {success && <SuccessBanner {...success} />}
 
       {tab === "register" && config.kind !== "provider" && (
         <div className="grid gap-4 md:grid-cols-2 border rounded-lg p-4 bg-card">
