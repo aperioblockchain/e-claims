@@ -802,8 +802,12 @@ export class EclaimContractService implements OnModuleInit {
   /** Parse FHIR Bundle, anchor on ClaimRegistry (hashes only — no PII on-chain). */
   async submitFhirBundle(raw: unknown, opts?: { wait?: boolean; sponsorshipKey?: string }) {
     const wait = opts?.wait !== false;
-    if (patronEnabled()) assertPatronSubmitKey(opts?.sponsorshipKey);
-    const patron = patronEnabled() ? patronClaimConfig(ACTIVE_CHAIN.chainId) : null;
+    const sponsored = patronEnabled();
+    if (opts?.sponsorshipKey !== undefined && !sponsored) {
+      throw new BadRequestException('Patron sponsorship is disabled');
+    }
+    if (sponsored) assertPatronSubmitKey(opts?.sponsorshipKey);
+    const patron = sponsored ? patronClaimConfig(ACTIVE_CHAIN.chainId) : null;
     if (patron && !wait) {
       throw new BadRequestException('Sponsored submission requires waiting for inclusion');
     }

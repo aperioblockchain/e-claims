@@ -88,6 +88,7 @@ export default function SubmitFhirPage() {
   const [sampleKind, setSampleKind] = useState<SampleKind>("minimal")
   const [jsonText, setJsonText] = useState(() => withRecordUse(SAMPLE_CLAIM, "claim", randomUuid()))
   const [loading, setLoading] = useState(false)
+  const [operatorCode, setOperatorCode] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<Record<string, string> | null>(null)
 
@@ -173,16 +174,18 @@ export default function SubmitFhirPage() {
   }
 
   /** Backend wallet signs (same path as generate-claims.mjs) — no MetaMask ABI needed */
-  const handleServerSubmit = async () => {
+  const handleServerSubmit = async (sponsored = false) => {
     setError(null)
     setResult(null)
     setLoading(true)
     try {
       const body = JSON.parse(jsonText)
       const base = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8001"
-      const res = await fetch(`${base}/api/public/eclaim-contract/submit?wait=false`, {
+      const res = await fetch(sponsored ? "/api/patron/submit" : `${base}/api/public/eclaim-contract/submit?wait=false`, {
         method: "POST",
-        headers: eclaimApiHeaders(),
+        headers: sponsored
+          ? { "Content-Type": "application/json", "X-Patron-Operator-Code": operatorCode }
+          : eclaimApiHeaders(),
         body: JSON.stringify(body),
       })
       const data = await res.json()
@@ -198,7 +201,9 @@ export default function SubmitFhirPage() {
         claimedTotal: data.claimedTotal,
         txHash: data.txHash,
         bundleHash: data.bundleHash,
-        mode: data.pending ? "server (pending confirm)" : "server",
+        userOpHash: data.userOpHash,
+        gasCostWei: data.gasCostWei,
+        mode: sponsored ? "Patron sponsored" : data.pending ? "server (pending confirm)" : "server",
       })
     } catch (e: unknown) {
       const err = e as { message?: string }
@@ -263,10 +268,28 @@ export default function SubmitFhirPage() {
               : "Waiting for confirmation…"
             : "Anchor on Chain"}
         </Button>
-        <Button variant="outline" onClick={handleServerSubmit} disabled={loading}>
+        <Button variant="outline" onClick={() => handleServerSubmit()} disabled={loading}>
           Anchor via backend
         </Button>
       </div>
+
+      {process.env.NEXT_PUBLIC_PATRON_DEMO_ENABLED === "true" && (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-sm">
+            Patron demo operator code
+            <input
+              type="password"
+              autoComplete="off"
+              className="rounded-md border bg-background px-3 py-2"
+              value={operatorCode}
+              onChange={(e) => setOperatorCode(e.target.value)}
+            />
+          </label>
+          <Button onClick={() => handleServerSubmit(true)} disabled={loading || isTxPending || !operatorCode}>
+            {loading ? "Waiting for confirmation..." : "Submit with Patron"}
+          </Button>
+        </div>
+      )}
 
       {error && <p className="text-red-400 text-sm whitespace-pre-wrap">{error}</p>}
 
@@ -279,6 +302,8 @@ export default function SubmitFhirPage() {
           <p><strong>FID:</strong> {result.fid}</p>
           <p><strong>claimedTotal:</strong> {result.claimedTotal} KES</p>
           <p className="break-all"><strong>txHash:</strong> {result.txHash}</p>
+          {result.userOpHash && <p className="break-all"><strong>Patron operation:</strong> {result.userOpHash}</p>}
+          {result.gasCostWei && <p><strong>Sponsored gas cost:</strong> {result.gasCostWei} wei</p>}
           <p className="break-all"><strong>bundleHash:</strong> {result.bundleHash}</p>
           <div className="flex flex-wrap gap-2 pt-2">
             <Button variant="outline" size="sm" asChild>
