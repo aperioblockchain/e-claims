@@ -133,6 +133,7 @@ export async function submitPatronClaim({
   }
 
   let sendError: BadGatewayException | undefined;
+  console.log(`[patron] Sending user operation ${hash} on chain ${chainId} (operation ${operationId})`);
   try {
     const sent = await request('/v1/user-ops/send', body);
     if (sent.user_op_hash?.toLowerCase() !== hash.toLowerCase()) {

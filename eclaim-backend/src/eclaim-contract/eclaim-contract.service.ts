@@ -517,6 +517,28 @@ export class EclaimContractService implements OnModuleInit {
     return next;
   }
 
+  private async assertPatronClaimIsNew(signer: ethers.Wallet, claimId: string) {
+    try {
+      await this.contract.getClaimByClaimIdHash.staticCall(h(claimId), { from: signer.address });
+    } catch (error) {
+      // A missing record is expected. RPC and authorization failures must stop submission.
+      if (ethers.isError(error, 'CALL_EXCEPTION') && error.reason === 'ClaimId not found') return;
+      throw error;
+    }
+    throw new BadRequestException(`Record already anchored for id "${claimId}"`);
+  }
+
+  private async nextPatronClaimNumber(signer: ethers.Wallet): Promise<bigint> {
+    const now = BigInt(Date.now());
+    let number = now > (this.lastClaimNumberCache ?? 0n)
+      ? now : this.lastClaimNumberCache! + 1n;
+    while (await this.contract.existsClaim.staticCall(number, { from: signer.address })) {
+      number++;
+    }
+    this.lastClaimNumberCache = number;
+    return number;
+  }
+
   /** Newest-first unique claim numbers; disk + incremental eth_getLogs (not full rescan every TTL). */
   private async getOrderedClaimNumbers(force = false): Promise<number[]> {
     const fresh =
@@ -786,7 +808,7 @@ export class EclaimContractService implements OnModuleInit {
       throw new BadRequestException('Sponsored submission requires waiting for inclusion');
     }
     const parsed = parseFhirBundle(raw);
-    const isDuplicate = await this.checkDuplicate(parsed.claimId, parsed.recordUse);
+    const isDuplicate = !patron && await this.checkDuplicate(parsed.claimId, parsed.recordUse);
     if (isDuplicate) {
       throw new BadRequestException(`Record already anchored for id "${parsed.claimId}"`);
     }
@@ -796,14 +818,16 @@ export class EclaimContractService implements OnModuleInit {
     await this.assertRegistriesAuthorize(parsed);
 
     return this.withSubmitLock(async () => {
-      if (patron && await this.checkDuplicate(parsed.claimId, parsed.recordUse)) {
-        throw new BadRequestException(`Record already anchored for id "${parsed.claimId}"`);
+      if (patron) {
+        await this.assertSignerIsAuthorized(patron.signer, 'PATRON_SIGNER_PRIVATE_KEY');
+        await this.assertPatronClaimIsNew(patron.signer, parsed.claimId);
       }
-      const claimNumber = await this.nextClaimNumber();
+      const claimNumber = patron
+        ? await this.nextPatronClaimNumber(patron.signer)
+        : await this.nextClaimNumber();
       const claimStruct = buildClaimStruct(parsed, claimNumber);
 
       if (patron) {
-        await this.assertSignerIsAuthorized(patron.signer, 'PATRON_SIGNER_PRIVATE_KEY');
         const result = await submitPatronClaim({
           chainId: ACTIVE_CHAIN.chainId,
           contractAddress: CONTRACT_ADDRESS,
