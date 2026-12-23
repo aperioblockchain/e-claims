@@ -22,6 +22,7 @@ import { getActiveChain } from './chain-config';
 import { logChainTransaction } from './tx-audit-log';
 import { extendChainWriteLock, withChainWriteLock } from './chain-write-lock';
 import { RegistryEnsureService } from './registry-ensure.service';
+import { assertPatronSubmitKey, patronClaimConfig, patronEnabled, submitPatronClaim } from './patron-claim-submit';
 
 const META_FILE = path.join(process.cwd(), 'claim-meta.json');
 const CLAIM_NUMBERS_FILE = path.join(process.cwd(), 'claim-numbers-index.json');
@@ -481,7 +482,7 @@ export class EclaimContractService implements OnModuleInit {
   }
 
   /** ClaimRegistry V3: owner OR authorizedSubmitters. V1 fallback: owner only. */
-  private async assertSignerIsAuthorized(signer: ethers.Wallet) {
+  private async assertSignerIsAuthorized(signer: ethers.Wallet, keyName = 'OWNER_PRIVATE_KEY') {
     const signerAddress = await signer.getAddress();
     const onChainOwner: string = await this.contract.owner();
     if (onChainOwner.toLowerCase() === signerAddress.toLowerCase()) return;
@@ -496,7 +497,7 @@ export class EclaimContractService implements OnModuleInit {
 
     throw new BadRequestException(
       `Wallet (${signerAddress}) is not ClaimRegistry owner (${onChainOwner}) and not an authorized submitter. ` +
-        `Set OWNER_PRIVATE_KEY to the owner/submitter account, or call addSubmitter(${signerAddress}) on the contract.`,
+        `Set ${keyName} to an authorized account, or call addSubmitter(${signerAddress}) on the contract.`,
     );
   }
 
@@ -776,21 +777,66 @@ export class EclaimContractService implements OnModuleInit {
   }
 
   /** Parse FHIR Bundle, anchor on ClaimRegistry (hashes only — no PII on-chain). */
-  async submitFhirBundle(raw: unknown, opts?: { wait?: boolean }) {
+  async submitFhirBundle(raw: unknown, opts?: { wait?: boolean; sponsorshipKey?: string }) {
     const wait = opts?.wait !== false;
+    if (patronEnabled()) assertPatronSubmitKey(opts?.sponsorshipKey);
+    const patron = patronEnabled() ? patronClaimConfig(ACTIVE_CHAIN.chainId) : null;
+    if (patron && !wait) {
+      throw new BadRequestException('Sponsored submission requires waiting for inclusion');
+    }
     const parsed = parseFhirBundle(raw);
     const isDuplicate = await this.checkDuplicate(parsed.claimId, parsed.recordUse);
     if (isDuplicate) {
       throw new BadRequestException(`Record already anchored for id "${parsed.claimId}"`);
     }
 
-    await this.autoEnsureRegistries(parsed, raw);
+    if (!patron) await this.autoEnsureRegistries(parsed, raw);
 
     await this.assertRegistriesAuthorize(parsed);
 
     return this.withSubmitLock(async () => {
+      if (patron && await this.checkDuplicate(parsed.claimId, parsed.recordUse)) {
+        throw new BadRequestException(`Record already anchored for id "${parsed.claimId}"`);
+      }
       const claimNumber = await this.nextClaimNumber();
       const claimStruct = buildClaimStruct(parsed, claimNumber);
+
+      if (patron) {
+        await this.assertSignerIsAuthorized(patron.signer, 'PATRON_SIGNER_PRIVATE_KEY');
+        const result = await submitPatronClaim({
+          chainId: ACTIVE_CHAIN.chainId,
+          contractAddress: CONTRACT_ADDRESS,
+          data: this.contract.interface.encodeFunctionData('upsertClaim', [claimStruct]),
+          claimIdHash: claimStruct.claimIdHash,
+          config: patron,
+          provider: this.provider,
+        });
+        const receipt = await this.provider.getTransactionReceipt(result.txHash);
+        const event = this.contract.interface.getEvent('ClaimUpserted');
+        const anchored = event && receipt?.status === 1 && receipt.logs.some((log) =>
+          log.address.toLowerCase() === CONTRACT_ADDRESS.toLowerCase() &&
+          log.topics[0] === event.topicHash &&
+          log.topics[1] === ethers.toBeHex(claimNumber, 32) &&
+          log.topics[2] === claimStruct.claimIdHash,
+        );
+        if (!anchored) {
+          throw new InternalServerErrorException(
+            `Could not verify the claim event in sponsored transaction ${result.txHash}`,
+          );
+        }
+        this.cacheClaimMeta(Number(claimNumber), this.fhirMetaFromParsed(parsed));
+        this.rememberClaimNumber(Number(claimNumber));
+        return {
+          ...result,
+          claimNumber: claimNumber.toString(),
+          claimId: parsed.claimId,
+          recordUse: parsed.recordUse,
+          fid: parsed.fid,
+          bundleHash: parsed.bundleContentHash,
+          claimedTotal: parsed.claimedTotal.toString(),
+          pending: false,
+        };
+      }
 
       const signer = this.getSigner();
       await this.assertSignerIsAuthorized(signer);

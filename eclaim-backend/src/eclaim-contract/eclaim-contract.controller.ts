@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Param, Query, HttpCode, BadRequestException, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Body, Headers, Param, Query, HttpCode, BadRequestException, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiSecurity, ApiHeader } from '@nestjs/swagger';
 import { EclaimContractService } from './eclaim-contract.service';
 import { EclaimApiKeyGuard } from './eclaim-api-key.guard';
@@ -24,8 +24,9 @@ export class EclaimContractController {
   async submitFhir(
     @Body() body: Record<string, unknown>,
     @Query('wait') wait?: string,
+    @Headers('x-eclaim-sponsorship-key') sponsorshipKey?: string,
   ) {
-    return this.service.submitFhirBundle(body, { wait: wait !== 'false' });
+    return this.service.submitFhirBundle(body, { wait: wait !== 'false', sponsorshipKey });
   }
 
   /**
