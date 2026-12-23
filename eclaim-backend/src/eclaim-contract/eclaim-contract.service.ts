@@ -449,6 +449,7 @@ export class EclaimContractService implements OnModuleInit {
         network: ACTIVE_CHAIN.name,
         networkKey: ACTIVE_CHAIN.key,
         chainId: Number(network.chainId),
+        patronClaimsEnabled: patronEnabled(),
         rpcUrl: RPC_URL,
         explorerUrl: ACTIVE_CHAIN.explorerUrl,
         protocolVersion: ACTIVE_CHAIN.protocolVersion ?? null,
