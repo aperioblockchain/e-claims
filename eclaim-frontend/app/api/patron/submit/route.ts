@@ -1,21 +1,16 @@
-import { timingSafeEqual } from "node:crypto"
-
 export const runtime = "nodejs"
 
 const endpoint = "http://127.0.0.1:8001/api/public/eclaim-contract"
 
 export async function POST(request: Request) {
-  const operatorCode = process.env.PATRON_DEMO_OPERATOR_CODE?.trim()
-  const apiKey = process.env.ECLAIM_SERVER_API_KEY?.trim()
-  const sponsorshipKey = process.env.PATRON_CLAIMS_SUBMIT_KEY?.trim()
-  if (!operatorCode || !apiKey || !sponsorshipKey) {
-    return Response.json({ message: "Patron demo is not configured." }, { status: 503 })
+  if (process.env.NEXT_PUBLIC_PATRON_DEMO_ENABLED !== "true") {
+    return Response.json({ message: "Patron demo is disabled." }, { status: 503 })
   }
 
-  const expected = Buffer.from(operatorCode)
-  const supplied = Buffer.from(request.headers.get("x-patron-operator-code") || "")
-  if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
-    return Response.json({ message: "Invalid Patron demo operator code." }, { status: 401 })
+  const apiKey = process.env.ECLAIM_SERVER_API_KEY?.trim()
+  const sponsorshipKey = process.env.PATRON_CLAIMS_SUBMIT_KEY?.trim()
+  if (!apiKey || !sponsorshipKey) {
+    return Response.json({ message: "Patron demo is not configured." }, { status: 503 })
   }
 
   const bundle = await request.json().catch(() => null)

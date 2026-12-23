@@ -2,15 +2,10 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useWriteContract, useAccount } from "wagmi"
 import { Button } from "@/components/ui/button"
 import { buildFullQaMisSample } from "@/lib/qa-mis-full-sample"
 import { randomUuid } from "@/lib/utils"
-import { CONTRACT_ADDRESS, CONTRACT_OWNER_ADDRESS, UPSERT_CLAIM_ABI } from "@/lib/contracts"
-import { ACTIVE_NETWORK, explorerTxUrl } from "@/lib/network"
-import { claimStructTuple, type PreparedClaimStruct } from "@/lib/claim-struct"
-import { writeContractAndWait } from "@/lib/write-contract"
-import { eclaimApiHeaders } from "@/lib/eclaim-api"
+import { explorerTxUrl } from "@/lib/network"
 
 type RecordUse = "claim" | "preauthorization"
 type SampleKind = "minimal" | "full"
@@ -82,13 +77,10 @@ function withRecordUse(template: string, use: RecordUse, id: string) {
 }
 
 export default function SubmitFhirPage() {
-  const { isConnected, address } = useAccount()
-  const { writeContractAsync, isPending: isTxPending } = useWriteContract()
   const [recordUse, setRecordUse] = useState<RecordUse>("claim")
   const [sampleKind, setSampleKind] = useState<SampleKind>("minimal")
   const [jsonText, setJsonText] = useState(() => withRecordUse(SAMPLE_CLAIM, "claim", randomUuid()))
   const [loading, setLoading] = useState(false)
-  const [operatorCode, setOperatorCode] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<Record<string, string> | null>(null)
 
@@ -104,88 +96,15 @@ export default function SubmitFhirPage() {
     setResult(null)
   }
 
-  const handleSubmit = async () => {
-    if (!isConnected) {
-      setError("Connect MetaMask first — your wallet signs and pays gas.")
-      return
-    }
+  const handlePatronSubmit = async () => {
     setError(null)
     setResult(null)
     setLoading(true)
     try {
       const body = JSON.parse(jsonText)
-      const base = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8001"
-
-      const prepRes = await fetch(`${base}/api/public/eclaim-contract/prepare-submit`, {
+      const res = await fetch("/api/patron/submit", {
         method: "POST",
-        headers: eclaimApiHeaders(),
-        body: JSON.stringify(body),
-      })
-      const prepared = await prepRes.json()
-      if (!prepRes.ok) {
-        const msg = prepared?.message
-        throw new Error(
-          Array.isArray(msg) ? msg.join("; ") : msg || prepared?.error || "Validation failed",
-        )
-      }
-
-      const claimStruct = prepared.claimStruct as PreparedClaimStruct
-      if (!claimStruct?.claimIdHash) {
-        throw new Error("Backend prepare-submit returned no claimStruct — restart backend and retry")
-      }
-
-      const txHash = await writeContractAndWait(writeContractAsync, {
-        address: CONTRACT_ADDRESS,
-        abi: UPSERT_CLAIM_ABI,
-        functionName: "upsertClaim",
-        args: [claimStructTuple(claimStruct)],
-      }, address)
-
-      const metaRes = await fetch(`${base}/api/public/eclaim-contract/meta`, {
-        method: "POST",
-        headers: eclaimApiHeaders(),
-        body: JSON.stringify({
-          claimNumber: Number(claimStruct.claimNumber),
-          source: "fhir",
-          ...(prepared.meta ?? {}),
-          claimedTotal: prepared.claimedTotal,
-        }),
-      })
-      if (!metaRes.ok) {
-        const metaErr = await metaRes.json().catch(() => ({}))
-        throw new Error(metaErr?.message || "Claim anchored but metadata cache failed")
-      }
-
-      setResult({
-        recordUse: prepared.recordUse,
-        claimId: prepared.claimId,
-        claimNumber: claimStruct.claimNumber,
-        fid: prepared.fid,
-        claimedTotal: prepared.claimedTotal,
-        txHash,
-        bundleHash: prepared.bundleHash,
-      })
-    } catch (e: unknown) {
-      const err = e as { shortMessage?: string; message?: string }
-      setError(err?.shortMessage || err?.message || "Submit failed — confirm in MetaMask")
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  /** Backend wallet signs (same path as generate-claims.mjs) — no MetaMask ABI needed */
-  const handleServerSubmit = async (sponsored = false) => {
-    setError(null)
-    setResult(null)
-    setLoading(true)
-    try {
-      const body = JSON.parse(jsonText)
-      const base = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8001"
-      const res = await fetch(sponsored ? "/api/patron/submit" : `${base}/api/public/eclaim-contract/submit?wait=false`, {
-        method: "POST",
-        headers: sponsored
-          ? { "Content-Type": "application/json", "X-Patron-Operator-Code": operatorCode }
-          : eclaimApiHeaders(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       })
       const data = await res.json()
@@ -203,11 +122,11 @@ export default function SubmitFhirPage() {
         bundleHash: data.bundleHash,
         userOpHash: data.userOpHash,
         gasCostWei: data.gasCostWei,
-        mode: sponsored ? "Patron sponsored" : data.pending ? "server (pending confirm)" : "server",
+        mode: "Patron sponsored",
       })
     } catch (e: unknown) {
       const err = e as { message?: string }
-      setError(err?.message || "Server submit failed")
+      setError(err?.message || "Patron submission failed")
     } finally {
       setLoading(false)
     }
@@ -221,9 +140,7 @@ export default function SubmitFhirPage() {
           Paste a QA MIS FHIR Bundle (minimal or full institutional payload). The backend hashes the{" "}
           <strong>entire bundle</strong> for integrity and anchors only required fields on-chain.{" "}
           <code className="text-xs">Claim.use</code> = <strong>claim</strong> or{" "}
-          <strong>preauthorization</strong>. Connect MetaMask as contract owner{" "}
-          <code className="text-xs">{CONTRACT_OWNER_ADDRESS.slice(0, 6)}…{CONTRACT_OWNER_ADDRESS.slice(-4)}</code>
-          {" "}(chain ID {ACTIVE_NETWORK.chainId}) — other accounts cannot write.
+          <strong>preauthorization</strong>.
         </p>
       </div>
 
@@ -261,35 +178,14 @@ export default function SubmitFhirPage() {
       />
 
       <div className="flex flex-wrap gap-2">
-        <Button onClick={handleSubmit} disabled={loading || isTxPending}>
-          {loading
-            ? isTxPending
-              ? "Confirm in MetaMask…"
-              : "Waiting for confirmation…"
-            : "Anchor on Chain"}
-        </Button>
-        <Button variant="outline" onClick={() => handleServerSubmit()} disabled={loading}>
-          Anchor via backend
-        </Button>
-      </div>
-
-      {process.env.NEXT_PUBLIC_PATRON_DEMO_ENABLED === "true" && (
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="grid gap-1 text-sm">
-            Patron demo operator code
-            <input
-              type="password"
-              autoComplete="off"
-              className="rounded-md border bg-background px-3 py-2"
-              value={operatorCode}
-              onChange={(e) => setOperatorCode(e.target.value)}
-            />
-          </label>
-          <Button onClick={() => handleServerSubmit(true)} disabled={loading || isTxPending || !operatorCode}>
+        {process.env.NEXT_PUBLIC_PATRON_DEMO_ENABLED === "true" ? (
+          <Button onClick={handlePatronSubmit} disabled={loading}>
             {loading ? "Waiting for confirmation..." : "Submit with Patron"}
           </Button>
-        </div>
-      )}
+        ) : (
+          <p className="text-sm text-muted-foreground">Patron submission is disabled.</p>
+        )}
+      </div>
 
       {error && <p className="text-red-400 text-sm whitespace-pre-wrap">{error}</p>}
 
