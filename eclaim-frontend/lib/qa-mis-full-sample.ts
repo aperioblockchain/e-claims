@@ -1,9 +1,20 @@
 /** Full institutional QA MIS bundle (diagnosis, attachments, dual coverage, invoice extensions). */
 import { randomUuid } from "@/lib/utils"
+import type { PATRON_DEMO_SAMPLE } from "@/lib/patron-demo-sample"
 
-export function buildFullQaMisSample(use: "claim" | "preauthorization"): string {
+export function buildFullQaMisSample(
+  use: "claim" | "preauthorization",
+  demo?: typeof PATRON_DEMO_SAMPLE,
+): string {
   const bundleId = randomUuid()
   const claimId = randomUuid()
+  const patientId = demo?.patientId ?? "CR3248022528592-4"
+  const providerId = demo?.providerId ?? "FID-35-108719-7"
+  const patientUrl = `https://qa-mis.apeiro-digital.com/fhir/Patient/${patientId}`
+  const providerUrl = `https://qa-mis.apeiro-digital.com/fhir/Organization/${providerId}`
+  const coverageUrl = `https://qa-mis.apeiro-digital.com/fhir/Coverage/${patientId}`
+  const schemeCode = demo?.schemeCode ?? "CAT-SHA-001"
+  const schemeName = demo ? "Patron Demo Scheme" : "SOCIAL HEALTH AUTHORITY"
 
   const bundle = {
     meta: {
@@ -11,63 +22,63 @@ export function buildFullQaMisSample(use: "claim" | "preauthorization"): string 
         "https://qa-mis.apeiro-digital.com/fhir/StructureDefinition/bundle|1.0.0",
       ],
     },
-    timestamp: "2024-12-12T05:52:24Z",
+    timestamp: demo ? `${demo.date}T00:00:00Z` : "2024-12-12T05:52:24Z",
     type: "message",
     resourceType: "Bundle",
     id: bundleId,
     entry: [
       {
-        fullUrl: "https://qa-mis.apeiro-digital.com/fhir/Coverage/CR3248022528592-4-sha-coverage",
+        fullUrl: `${coverageUrl}-sha-coverage`,
         resource: {
-          id: "CR3248022528592-4-sha-coverage",
+          id: `${patientId}-sha-coverage`,
           extension: [
             {
               url: "https://qa-mis.apeiro-digital.com/fhir/StructureDefinition/schemeCategoryCode",
-              valueString: "CAT-SHA-001",
+              valueString: schemeCode,
             },
             {
               url: "https://qa-mis.apeiro-digital.com/fhir/StructureDefinition/schemeCategoryName",
-              valueString: "SOCIAL HEALTH AUTHORITY",
+              valueString: schemeName,
             },
           ],
           identifier: [
-            { use: "official", value: "CR3248022528592-4-sha-coverage" },
+            { use: "official", value: `${patientId}-sha-coverage` },
           ],
           status: "active",
           beneficiary: {
-            reference: "https://qa-mis.apeiro-digital.com/fhir/Patient/CR3248022528592-4",
+            reference: patientUrl,
             type: "Patient",
           },
           resourceType: "Coverage",
         },
       },
       {
-        fullUrl: "https://qa-mis.apeiro-digital.com/fhir/Coverage/CR3248022528592-4-pmf-coverage",
+        fullUrl: `${coverageUrl}-pmf-coverage`,
         resource: {
-          id: "CR3248022528592-4-pmf-coverage",
+          id: `${patientId}-pmf-coverage`,
           extension: [
             {
               url: "https://qa-mis.apeiro-digital.com/fhir/StructureDefinition/schemeCategoryCode",
-              valueString: "CAT-SHA-001",
+              valueString: schemeCode,
             },
             {
               url: "https://qa-mis.apeiro-digital.com/fhir/StructureDefinition/schemeCategoryName",
-              valueString: "SOCIAL HEALTH AUTHORITY",
+              valueString: schemeName,
             },
           ],
           identifier: [
-            { use: "official", value: "CR3248022528592-4-pmf-coverage" },
+            { use: "official", value: `${patientId}-pmf-coverage` },
           ],
           status: "active",
           beneficiary: {
-            reference: "https://qa-mis.apeiro-digital.com/fhir/Patient/CR3248022528592-4",
+            reference: patientUrl,
             type: "Patient",
           },
           resourceType: "Coverage",
         },
       },
       {
-        fullUrl: "https://qa-mis.apeiro-digital.com/fhir/Organization/FID-35-108719-7",
+        fullUrl: providerUrl,
         resource: {
           identifier: [
             {
@@ -88,13 +99,13 @@ export function buildFullQaMisSample(use: "claim" | "preauthorization"): string 
             },
           ],
           resourceType: "Organization",
-          id: "FID-35-108719-7",
+          id: providerId,
           meta: {
             profile: [
               "https://qa-mis.apeiro-digital.com/fhir/StructureDefinition/provider-organization|1.0.0",
             ],
           },
-          name: "ST. LEONARDS HOSPITAL",
+          name: demo?.providerName ?? "ST. LEONARDS HOSPITAL",
           extension: [
             {
               url: "https://qa-mis.apeiro-digital.com/fhir/StructureDefinition/facility-level",
@@ -112,12 +123,12 @@ export function buildFullQaMisSample(use: "claim" | "preauthorization"): string 
         },
       },
       {
-        fullUrl: "https://qa-mis.apeiro-digital.com/fhir/Patient/CR3248022528592-4",
-        resource: {
+        fullUrl: patientUrl,
+        resource: demo ? { resourceType: "Patient", id: patientId } : {
           gender: "female",
           birthDate: "1994-05-09",
           resourceType: "Patient",
-          id: "CR3248022528592-4",
+          id: patientId,
           meta: {
             profile: [
               "https://qa-mis.apeiro-digital.com/fhir/StructureDefinition/patient|1.0.0",
@@ -127,7 +138,7 @@ export function buildFullQaMisSample(use: "claim" | "preauthorization"): string 
             {
               use: "official",
               system: "https://qa-mis.apeiro-digital.com/fhir/identifier/shanumber",
-              value: "CR3248022528592-4",
+              value: patientId,
             },
             {
               value: "254725347404",
@@ -157,9 +168,9 @@ export function buildFullQaMisSample(use: "claim" | "preauthorization"): string 
       {
         fullUrl: `https://qa-mis.apeiro-digital.com/fhir/Claim/${claimId}`,
         resource: {
-          created: "2024-12-03",
+          created: demo?.date ?? "2024-12-03",
           provider: {
-            reference: "https://qa-mis.apeiro-digital.com/fhir/Organization/FID-35-108719-7",
+            reference: providerUrl,
           },
           id: claimId,
           status: "active",
@@ -182,29 +193,27 @@ export function buildFullQaMisSample(use: "claim" | "preauthorization"): string 
             ],
           },
           patient: {
-            reference: "https://qa-mis.apeiro-digital.com/fhir/Patient/CR3248022528592-4",
+            reference: patientUrl,
           },
           insurance: [
             {
               coverage: {
-                reference:
-                  "https://qa-mis.apeiro-digital.com/fhir/Coverage/CR3248022528592-4-sha-coverage",
+                reference: `${coverageUrl}-sha-coverage`,
               },
               focal: true,
               sequence: 1,
             },
             {
               coverage: {
-                reference:
-                  "https://qa-mis.apeiro-digital.com/fhir/Coverage/CR3248022528592-4-pmf-coverage",
+                reference: `${coverageUrl}-pmf-coverage`,
               },
               focal: true,
               sequence: 2,
             },
           ],
           billablePeriod: {
-            start: "2026-03-27T03:59:22+03:00",
-            end: "2026-03-29T17:00:47+03:00",
+            start: demo?.date ?? "2026-03-27T03:59:22+03:00",
+            end: demo?.date ?? "2026-03-29T17:00:47+03:00",
           },
           diagnosis: [
             {
@@ -227,7 +236,7 @@ export function buildFullQaMisSample(use: "claim" | "preauthorization"): string 
                   url: "invoiceNumber",
                   valueString: "Provider Invoice Number: ICO0061326",
                 },
-                { valueDate: "2026-03-26", url: "invoiceDate" },
+                { valueDate: demo?.date ?? "2026-03-26", url: "invoiceDate" },
                 {
                   url: "invoiceAmount",
                   valueMoney: { value: 2111, currency: "KES" },
@@ -261,7 +270,11 @@ export function buildFullQaMisSample(use: "claim" | "preauthorization"): string 
               },
             ],
           },
-          supportingInfo: [
+          supportingInfo: demo ? [{
+            sequence: 1,
+            category: { coding: [{ code: "attachment", display: "Attachment" }] },
+            valueAttachment: { contentType: "text/plain", data: "RGVtbyBvbmx5Lg==", title: "Demo attachment" },
+          }] : [
             {
               sequence: 1,
               category: {
@@ -309,7 +322,7 @@ export function buildFullQaMisSample(use: "claim" | "preauthorization"): string 
                   },
                 ],
               },
-              servicedPeriod: { start: "2026-03-27", end: "2026-03-29" },
+              servicedPeriod: { start: demo?.date ?? "2026-03-27", end: demo?.date ?? "2026-03-29" },
               quantity: { value: 1 },
               unitPrice: { value: 11000, currency: "KES" },
               factor: 1,

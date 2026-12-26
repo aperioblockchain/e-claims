@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { buildFullQaMisSample } from "@/lib/qa-mis-full-sample"
 import { randomUuid } from "@/lib/utils"
 import { explorerTxUrl } from "@/lib/network"
+import { PATRON_DEMO_SAMPLE, usePatronDemoSamples } from "@/lib/patron-demo-sample"
 
 type RecordUse = "claim" | "preauthorization"
 type SampleKind = "minimal" | "full"
@@ -67,19 +68,29 @@ const SAMPLE_CLAIM = `{
   ]
 }`
 
-function withRecordUse(template: string, use: RecordUse, id: string) {
-  const bundleId = randomUuid()
-  const recordId = id || randomUuid()
-  return template
-    .replace("REPLACE-BUNDLE-ID", bundleId)
-    .replace("REPLACE-CLAIM-UUID", recordId)
+function buildMinimalSample(use: RecordUse) {
+  const sample = SAMPLE_CLAIM
+    .replace("REPLACE-BUNDLE-ID", randomUuid())
+    .replace("REPLACE-CLAIM-UUID", randomUuid())
     .replace('"use": "claim"', `"use": "${use}"`)
+  if (!usePatronDemoSamples) return sample
+
+  const demo = PATRON_DEMO_SAMPLE
+  return sample
+    .replaceAll("FID-35-108719-7", demo.providerId)
+    .replace("ST. LEONARDS HOSPITAL", demo.providerName)
+    .replaceAll("CR3248022528592-4", demo.patientId)
+    .replace("CAT-SHA-001", demo.schemeCode)
+    .replace(',\n        "identifier": [{ "system": "nationalid", "value": "30360528" }]', "")
+    .replace("2026-03-27T03:59:22+03:00", demo.date)
+    .replace("2026-03-29T17:00:47+03:00", demo.date)
+    .replace("2024-12-03", demo.date)
 }
 
 export default function SubmitFhirPage() {
   const [recordUse, setRecordUse] = useState<RecordUse>("claim")
   const [sampleKind, setSampleKind] = useState<SampleKind>("minimal")
-  const [jsonText, setJsonText] = useState(() => withRecordUse(SAMPLE_CLAIM, "claim", randomUuid()))
+  const [jsonText, setJsonText] = useState(() => buildMinimalSample("claim"))
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<Record<string, string> | null>(null)
@@ -89,8 +100,8 @@ export default function SubmitFhirPage() {
     setSampleKind(kind)
     setJsonText(
       kind === "full"
-        ? buildFullQaMisSample(use)
-        : withRecordUse(SAMPLE_CLAIM, use, randomUuid()),
+        ? buildFullQaMisSample(use, usePatronDemoSamples ? PATRON_DEMO_SAMPLE : undefined)
+        : buildMinimalSample(use),
     )
     setError(null)
     setResult(null)
@@ -145,6 +156,11 @@ export default function SubmitFhirPage() {
       </div>
 
       <div className="space-y-2">
+        {usePatronDemoSamples && (
+          <p className="text-sm text-muted-foreground">
+            Choose a sample to load the Testnet demo registry IDs and generate a new claim ID, then click Submit with Patron.
+          </p>
+        )}
         <p className="text-xs text-muted-foreground uppercase tracking-wide">Minimal samples</p>
         <div className="flex flex-wrap gap-2">
           <Button variant={recordUse === "claim" && sampleKind === "minimal" ? "default" : "outline"} onClick={() => loadSample("claim", "minimal")}>
